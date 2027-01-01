@@ -1,0 +1,367 @@
+name: "Release"
+
+permissions:
+  contents: write
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      target_job:
+        description: 'Target job to run'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - ios-only
+          - android-only
+          - desktop-only
+      tag_name:
+        description: 'Release tag (optional, e.g. v0.0.7)'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  build:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.target_job == 'all' || inputs.target_job == 'desktop-only'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build Tauri Application
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_PRIVATE_KEY }}
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          WORKOS_CLIENT_ID: ${{ secrets.WORKOS_CLIENT_ID }}
+          SUPERCONSOLE_RELAY_URL: ${{ secrets.SUPERCONSOLE_RELAY_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BRANDFETCH_API_KEY: ${{ secrets.BRANDFETCH_API_KEY }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'SuperConsole ${{ github.ref_name }}'
+          releaseBody: 'See the assets to download this version and install.'
+          releaseDraft: false
+          prerelease: false
+          args: --target ${{ matrix.target }}
+
+  release-android:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.target_job == 'all' || inputs.target_job == 'android-only'))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android NDK and SDK 36
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "y" | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --install "ndk;26.1.10909125" "platforms;android-36" "build-tools;36.0.0"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> $GITHUB_ENV
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          key: android-release-aarch64
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Configure Android Release Signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > src-tauri/gen/android/superconsole-release.jks
+            cat <<EOF > src-tauri/gen/android/key.properties
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=superconsole-release.jks
+          EOF
+            echo "Release keystore and key.properties configured successfully."
+          fi
+
+      - name: Build Android APK and AAB
+        env:
+          WORKOS_CLIENT_ID: ${{ secrets.WORKOS_CLIENT_ID }}
+          SUPERCONSOLE_RELAY_URL: ${{ secrets.SUPERCONSOLE_RELAY_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BRANDFETCH_API_KEY: ${{ secrets.BRANDFETCH_API_KEY }}
+        run: |
+          npx @tauri-apps/cli android build --target aarch64 --apk --aab
+
+      - name: Upload Android APK and AAB to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          token: ${{ secrets.GH_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          draft: false
+          files: |
+            src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+            src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Upload to Google Play (Internal Track)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: r0adkll/upload-google-play@v1
+        continue-on-error: true
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.superconsole.app
+          releaseFiles: src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
+          track: internal
+
+  release-ios:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.target_job == 'all' || inputs.target_job == 'ios-only'))
+    permissions:
+      contents: write
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve Release Tag
+        id: resolve_tag
+        shell: bash
+        run: |
+          INPUT_TAG="${{ inputs.tag_name }}"
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v$(grep '^version' src-tauri/Cargo.toml | head -n 1 | cut -d '"' -f 2)"
+          fi
+          echo "Resolved release tag: $TAG"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+      - name: Select Xcode 26+
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$XCODE_PATH" ]; then
+            echo "Selecting $XCODE_PATH..."
+            sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          else
+            echo "Warning: No Xcode 26+ found. Using system default."
+          fi
+          xcodebuild -version
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+          components: llvm-tools
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          key: ios-release-aarch64
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Set up Apple Keychain and Provisioning Profile
+        env:
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: "temporary-ci-keychain-pass"
+        run: |
+          if [ -n "$IOS_CERTIFICATE_BASE64" ]; then
+            echo "Importing iOS Distribution Certificate into CI Keychain..."
+            KEYCHAIN_PATH=$RUNNER_TEMP/build.keychain
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+            CERT_PATH=$RUNNER_TEMP/certificate.p12
+            echo "$IOS_CERTIFICATE_BASE64" | base64 -d > "$CERT_PATH"
+            security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+            security default-keychain -s "$KEYCHAIN_PATH"
+            echo "Installed Identities:"
+            security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+            if [ -n "$IOS_PROVISION_PROFILE_BASE64" ]; then
+              echo "Installing iOS App Store Provisioning Profile..."
+              mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+              TEMP_PROFILE=$RUNNER_TEMP/profile.mobileprovision
+              echo "$IOS_PROVISION_PROFILE_BASE64" | base64 -d > "$TEMP_PROFILE"
+
+              PROFILE_UUID=$(security cms -D -i "$TEMP_PROFILE" | plutil -extract UUID raw - 2>/dev/null || true)
+              PROFILE_NAME=$(security cms -D -i "$TEMP_PROFILE" | plutil -extract Name raw - 2>/dev/null || true)
+              echo "Provisioning Profile Name: $PROFILE_NAME, UUID: $PROFILE_UUID"
+
+              if [ -n "$PROFILE_UUID" ]; then
+                cp "$TEMP_PROFILE" ~/Library/MobileDevice/Provisioning\ Profiles/${PROFILE_UUID}.mobileprovision
+              fi
+              if [ -n "$PROFILE_NAME" ]; then
+                echo "IOS_PROVISIONING_PROFILE=$PROFILE_NAME" >> $GITHUB_ENV
+                SAFE_NAME=$(echo "$PROFILE_NAME" | tr ' ' '_')
+                cp "$TEMP_PROFILE" ~/Library/MobileDevice/Provisioning\ Profiles/${SAFE_NAME}.mobileprovision
+              fi
+            fi
+            echo "iOS Signing Keychain configured successfully."
+          fi
+
+      - name: Build iOS IPA
+        env:
+          APPLE_DEVELOPMENT_TEAM: '2C77ZB7Z5U'
+          WORKOS_CLIENT_ID: ${{ secrets.WORKOS_CLIENT_ID }}
+          SUPERCONSOLE_RELAY_URL: ${{ secrets.SUPERCONSOLE_RELAY_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BRANDFETCH_API_KEY: ${{ secrets.BRANDFETCH_API_KEY }}
+        run: |
+          mkdir -p ~/.cargo/bin
+          cat << 'EOF' > ~/.cargo/bin/cargo-tauri
+          #!/bin/sh
+          if [ "$1" = "tauri" ]; then
+            shift
+          fi
+          if [ -n "$PROJECT_DIR" ] && [ -f "$PROJECT_DIR/../../node_modules/@tauri-apps/cli/tauri.js" ]; then
+            exec node "$PROJECT_DIR/../../node_modules/@tauri-apps/cli/tauri.js" "$@"
+          fi
+          exec npx @tauri-apps/cli "$@"
+          EOF
+          chmod +x ~/.cargo/bin/cargo-tauri
+          sudo cp ~/.cargo/bin/cargo-tauri /usr/local/bin/cargo-tauri 2>/dev/null || true
+          cp ~/.cargo/bin/cargo-tauri /opt/homebrew/bin/cargo-tauri 2>/dev/null || true
+
+          npm run ios:build:export -- --skip-upload
+
+      - name: Upload iOS IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          token: ${{ secrets.GH_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.resolve_tag.outputs.tag }}
+          draft: false
+          files: |
+            src-tauri/gen/apple/build/arm64/*.ipa
+            src-tauri/gen/apple/build/*.ipa
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Upload to App Store Connect / TestFlight
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID || 'kumarofficial@icloud.com' }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_PASSWORD" ]; then
+            echo "APPLE_PASSWORD secret is not set. Skipping App Store Connect upload."
+            exit 0
+          fi
+          IPA_PATH=$(find src-tauri/gen/apple/build -name "*.ipa" | head -n 1)
+          if [ -n "$IPA_PATH" ]; then
+            echo "Uploading $IPA_PATH to App Store Connect..."
+            xcrun altool --upload-app -f "$IPA_PATH" -t ios --username "$APPLE_ID" --password "$APPLE_PASSWORD"
+          else
+            echo "No .ipa found to upload."
+          fi
+
+  publish-public:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build, release-android, release-ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release assets
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir release-assets
+          cd release-assets
+          gh release download ${{ github.ref_name }} --repo ${{ github.repository }}
+
+      - name: Patch latest.json URLs
+        run: |
+          cd release-assets
+          if [ ! -f "latest.json" ]; then
+            echo "latest.json not found; skipping updater manifest patch."
+          else
+            sed -i 's/superconsole-app/superconsole/g' latest.json
+          fi
+
+      - name: Upload to Public Repo
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+        run: |
+          cd release-assets
+          gh release create ${{ github.ref_name }} * \
+            --repo SuperConsoleAI/superconsole \
+            --title "SuperConsole ${{ github.ref_name }}" \
+            --notes "See the assets to download this version and install."

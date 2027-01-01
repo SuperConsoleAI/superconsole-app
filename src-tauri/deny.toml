@@ -1,0 +1,74 @@
+# cargo-deny configuration for SuperConsole Desktop (src-tauri)
+# Checks licenses and RustSec advisories on `cargo deny check advisories licenses`.
+
+[graph]
+all-features = true
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+private = { ignore = true }
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "Unlicense",
+]
+exceptions = []
+
+[advisories]
+version = 2
+unmaintained = "workspace"
+ignore = [
+    # Transitive pins under libsql 0.9.30 -> hyper 0.14 / hyper-rustls 0.25 / rustls 0.22 (no 0.9.x upgrade without breaking libsql)
+    { id = "RUSTSEC-2026-0258", reason = "h2 0.3.27 pinned by hyper 0.14 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0346", reason = "rustls 0.22.4 pinned by hyper-rustls 0.25 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0349", reason = "rustls 0.22.4 pinned by hyper-rustls 0.25 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0049", reason = "rustls-webpki 0.102.8 pinned by rustls 0.22 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0098", reason = "rustls-webpki 0.102.8 pinned by rustls 0.22 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0099", reason = "rustls-webpki 0.102.8 pinned by rustls 0.22 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0104", reason = "rustls-webpki 0.102.8 pinned by rustls 0.22 via libsql 0.9.30" },
+    { id = "RUSTSEC-2026-0382", reason = "rustls-webpki 0.102.8 pinned by rustls 0.22 via libsql 0.9.30" },
+
+    # Pinned by tauri 2.11.2 / tauri-plugin-updater 2.10.1 ecosystem
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.39.4 pinned by plist 1.9.0 via tauri 2.11.2" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.39.4 pinned by plist 1.9.0 via tauri 2.11.2" },
+    { id = "RUSTSEC-2026-0367", reason = "zip 4.6.1 pinned by tauri-plugin-updater 2.10.1" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 4.6.1 pinned by tauri-plugin-updater 2.10.1" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 4.6.1 pinned by tauri-plugin-updater 2.10.1" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 4.6.1 pinned by tauri-plugin-updater 2.10.1" },
+    { id = "RUSTSEC-2026-0545", reason = "zip 4.6.1 pinned by tauri-plugin-updater 2.10.1" },
+    { id = "RUSTSEC-2026-0548", reason = "zip 4.6.1 pinned by tauri-plugin-updater 2.10.1" },
+
+    # SQLite bundled under rusqlite 0.32.x
+    { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys 0.30.1 pinned by rusqlite 0.32 (upgrade requires rusqlite 0.39)" },
+
+    # hickory-resolver 0.24.x (used only for DNS SSRF IP resolution without DNSSEC validation; upgrade requires 0.26 breaking API migration)
+    { id = "RUSTSEC-2026-0119", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0487", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0489", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0490", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0491", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0505", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24 (DNSSEC not relied upon)" },
+    { id = "RUSTSEC-2026-0511", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0512", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0514", reason = "hickory-resolver 0.24.4 pinned by hickory-resolver 0.24 (DNSSEC not relied upon)" },
+    { id = "RUSTSEC-2026-0530", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0531", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0550", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+    { id = "RUSTSEC-2026-0551", reason = "hickory-proto 0.24.4 pinned by hickory-resolver 0.24" },
+
+    # Unmaintained direct dep chrono (Linux-only glib 0.18.5 RUSTSEC-2024-0429 is outside default workspace unsound scope / non-Linux graph)
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained warning (no upstream fixed release)" },
+]

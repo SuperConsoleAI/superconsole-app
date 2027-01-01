@@ -1,0 +1,70 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+skills
+build-phase
+superconsole-web
+dist
+dist-ssr
+*.local
+/businesskit-old
+businesskit-old
+
+# Secrets & Keys
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+/secret
+secret/
+*.key
+*.key.pub
+*.jks
+*.keystore
+key.properties
+keystore.properties
+*.sqlite
+*.db
+superconsole.db
+test-files/
+.superconsole/
+
+# others
+SuperBots/
+build-error.md
+read-this.md
+
+# Rust & Android Builds
+target/
+**/target/
+**/build/
+.gradle/
+**/.gradle/
+**/gen/android/.gradle/
+**/gen/android/app/build/
+
+
+# Cloudflare / build output
+.output
+.wrangler
+.vinxi
+worker-configuration.d.ts
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

@@ -1,0 +1,186 @@
+# SuperConsole Content / CMS & Documentation Guide
+
+This reference documents the rich TipTap HTML element specifications, hub blueprints, and MCP publishing conventions supported across BusinessKit's Content/CMS engine (`docs`, `blog`, `guides`, `notes`, and custom hubs) when publishing documentation for **SuperConsole**.
+
+---
+
+## 1. Core Content & Publishing Contract
+
+When publishing or updating content via the agent tools (`blog_post_create`, `content_update`, `content_get`, `content_list`), the content engine enforces strict semantic HTML rules:
+
+1. **Pure Semantic HTML in `body_html`**:
+   - **NEVER use Markdown syntax** inside `body_html` (no `##`, `*`, ` ``` `, `- `, or `|col|`).
+   - All formatting must be valid, well-formed HTML tags.
+2. **Never Emit `<h1>`**:
+   - The article `title` parameter automatically renders as the page's primary `<h1>`.
+   - Top-level content headings inside `body_html` start with `<h2>`, followed by `<h3>`.
+3. **Never Use Native `<details>` or Inline `<svg>`**:
+   - Use TipTap accordion groups (`data-type="accordion-group"`) instead of `<details>/<summary>`.
+   - Use standard callout classes (`tech-callout`) without injecting inline SVGs; icons and indicators are handled natively by the web renderer.
+4. **HTML Entity Escaping**:
+   - Always HTML-escape `&amp;`, `&lt;`, `&gt;`, and `&quot;` within `<code>` and `<pre>` blocks.
+5. **Draft vs Published**:
+   - For drafts, set `"published": 0` or `"status": "draft"`.
+   - For public articles, set `"published": 1` or `"status": "published"`.
+6. **Strict Category ID (`cat_32`) for Collections and Articles**:
+   - Whenever creating collections or publishing documentation posts, `category_id` must strictly be set to `'cat_32'`.
+   - Missing or null `category_id` will prevent the collection or article from rendering in the documentation section of the BusinessKit UI.
+
+---
+
+## 2. Supported HTML Elements & Syntax Catalog
+
+### A. Headings & Prose Structure
+
+| Element | Syntax Example | Notes |
+| :--- | :--- | :--- |
+| **H2 Section** | `<h2>Section Title</h2>` | Primary section divider |
+| **H3 Subsection** | `<h3>Subsection Title</h3>` | Sub-category heading |
+| **Paragraph** | `<p>Body text goes here...</p>` | Standard text container |
+| **Divider** | `<hr />` | Visual horizontal break |
+| **Blockquote** | `<blockquote><p>Pull quote or note.</p></blockquote>` | Editorial pull-quotes |
+| **Unordered List** | `<ul><li>First item</li><li>Second item</li></ul>` | Standard bullet list |
+| **Ordered List** | `<ol><li>Step one</li><li>Step two</li></ol>` | Sequential numeric list |
+
+---
+
+### B. Inline Typography & Formatting
+
+- **Bold**: `<strong>bold text</strong>`
+- **Italic**: `<em>italicized text</em>`
+- **Underline**: `<u>underlined text</u>`
+- **Strikethrough**: `<s>struck through text</s>`
+- **Inline Code**: `<code>config.toml</code>`
+- **Hyperlinks**: `<a href="https://example.com" target="_blank" rel="noopener noreferrer">anchor text</a>`
+- **Keyboard Shortcuts**: `<kbd class="tech-kbd">⌘</kbd> + <kbd class="tech-kbd">Shift</kbd> + <kbd class="tech-kbd">P</kbd>`
+
+---
+
+### C. Info Callout Cards (`data-type="info-card"`)
+
+Renders a styled alert or notification box.
+
+```html
+<div data-type="info-card" class="tech-callout tech-callout--info" role="note">
+  <div class="tech-callout__content">
+    <p><strong>Note:</strong> CLI agents (Claude Code, Factory Droid, Codex, Antigravity) run exclusively on the desktop host.</p>
+  </div>
+</div>
+```
+
+Supported modifier classes:
+- `tech-callout--info` (Informational)
+- `tech-callout--warning` (Cautionary notice / caveats)
+- `tech-callout--tip` (Best practice / recommendation)
+
+---
+
+### D. Multi-Step Guides (`data-type="steps"`)
+
+Renders sequentially numbered procedural steps with dedicated title bars and content areas.
+
+```html
+<div data-type="steps" class="tech-steps">
+  <div data-type="step-item" class="tech-step">
+    <div data-type="step-title" class="tech-step__title">Step 1: Launch Workspace</div>
+    <div data-type="step-content" class="tech-step__content">
+      <p>Open SuperConsole and create a new workspace pointing to your repository.</p>
+    </div>
+  </div>
+  <div data-type="step-item" class="tech-step">
+    <div data-type="step-title" class="tech-step__title">Step 2: Configure Environment</div>
+    <div data-type="step-content" class="tech-step__content">
+      <p>Add your project-level API keys and connectors in Settings.</p>
+    </div>
+  </div>
+</div>
+```
+
+---
+
+### E. Interactive Accordion FAQs (`data-type="accordion-group"`)
+
+Renders collapsible FAQ accordions. State is controlled via `data-open="true"` or `data-open="false"`.
+
+```html
+<div data-type="accordion-group" class="tech-accordion">
+  <div data-type="accordion-item" class="tech-accordion__item" data-open="false">
+    <div data-type="accordion-title" class="tech-accordion__summary">Does SuperConsole require an internet connection?</div>
+    <div data-type="accordion-content" class="tech-accordion__content">
+      <p>No. SuperConsole is local-first. Local terminals, SQLite storage, and offline models function without internet. Network connectivity is only required when invoking remote LLM provider APIs or cloud sync.</p>
+    </div>
+  </div>
+  <div data-type="accordion-item" class="tech-accordion__item" data-open="false">
+    <div data-type="accordion-title" class="tech-accordion__summary">How are credentials protected?</div>
+    <div data-type="accordion-content" class="tech-accordion__content">
+      <p>Secrets are encrypted at rest with AES-256-GCM. Decryption keys are derived in RAM using HKDF-SHA256, eliminating macOS keychain prompts.</p>
+    </div>
+  </div>
+</div>
+```
+
+---
+
+### F. Code Blocks with Filenames (`<pre data-filename="...">`)
+
+TipTap recognizes `data-filename` to display an interactive filename header above the code block.
+
+```html
+<pre data-filename="~/.claude/settings.json"><code class="language-json">{
+  "model": "claude-3-7-sonnet-20250219"
+}</code></pre>
+```
+
+Plain code block without header:
+```html
+<pre><code class="language-bash">cargo tauri build</code></pre>
+```
+
+---
+
+### G. Interactive Task Lists / Checklists (`data-type="taskList"`)
+
+Renders checklist items with checkbox states.
+
+```html
+<ul data-type="taskList">
+  <li data-type="taskItem" data-checked="true">
+    <label><input type="checkbox" checked="checked" /></label>
+    <div><p>Complete initial setup in the desktop workspace.</p></div>
+  </li>
+  <li data-type="taskItem" data-checked="false">
+    <label><input type="checkbox" /></label>
+    <div><p>Connect mobile companion device over local gateway.</p></div>
+  </li>
+</ul>
+```
+
+---
+
+### H. Structured Comparison Tables
+
+Tables use standard semantic tags with clean table borders:
+
+```html
+<table>
+  <thead>
+    <tr>
+      <th>Capability</th>
+      <th>Desktop Host</th>
+      <th>Mobile Companion</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>PTY Terminal Execution</td>
+      <td>Native WebGL PTY</td>
+      <td>Bidirectional SSE Stream</td>
+    </tr>
+    <tr>
+      <td>CLI Agents (Claude/Codex)</td>
+      <td>Direct Subprocess</td>
+      <td>Remote Stop / Monitor</td>
+    </tr>
+  </tbody>
+</table>
+```
