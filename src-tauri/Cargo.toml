@@ -1,6 +1,6 @@
 [package]
 name = "superconsole"
-version = "0.0.8"
+version = "0.0.9"
 description = "SuperConsole - agentic workspace desktop app"
 authors = ["you"]
 edition = "2021"
@@ -28,7 +28,6 @@ chrono = "0.4"
 regex = "1.10"
 tokio = { version = "1", features = ["time", "sync", "macros", "rt-multi-thread"] }
 tiny_http = "0.12"
-reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "blocking"] }
 hickory-resolver = "0.24"
 rand = "0.8"
 tauri-plugin-updater = "2.10.1"
@@ -43,6 +42,12 @@ libsql = { version = "0.9", default-features = false, features = ["remote", "tls
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sysinfo = "0.33"
 zeroize = { version = "1.8", features = ["derive"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "blocking"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "blocking"] }
 
 [dev-dependencies]
 tempfile = "3"

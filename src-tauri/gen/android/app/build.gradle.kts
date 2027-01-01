@@ -27,8 +27,8 @@ android {
         applicationId = "com.superconsole.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "8").toInt().coerceAtLeast(8)
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.0.8")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "9").toInt().coerceAtLeast(9)
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.0.9")
     }
     signingConfigs {
         create("release") {
