@@ -101,12 +101,13 @@ Whenever bumping versions (e.g. from `0.0.6` to `0.0.7`), the following 9 files 
 
 ## 🚀 Triggering Targeted CI Builds Manually
 
-If you only want to build or re-run a specific platform on GitHub Actions without running the entire matrix, navigate to **Actions** → **Release** → **Run workflow**:
-- **Target job to run**: Choose `ios-only`, `android-only`, `desktop-only`, or `all`.
-- **Release tag**: Specify `v0.0.7`.
+If you only want to build, retry, or publish a specific target on GitHub Actions without running the entire matrix, navigate to **Actions** → **Release** → **Run workflow**:
+- **Target job to run**: Choose `mac-only`, `desktop-only`, `ios-only`, `android-only`, `publish-only`, or `all`.
+- **Release tag**: Specify e.g. `v0.0.9` (defaults to the version in `src-tauri/Cargo.toml`).
 
 Or via `gh` CLI:
 ```bash
-gh workflow run release.yml -f target_job=ios-only -f tag_name=v0.0.7
+gh workflow run release.yml -f target_job=mac-only -f tag_name=v0.0.9
+gh workflow run release.yml -f target_job=publish-only -f tag_name=v0.0.9
 ```
 
